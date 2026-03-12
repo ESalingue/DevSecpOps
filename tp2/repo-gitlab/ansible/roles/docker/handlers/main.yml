@@ -1,0 +1,13 @@
+---
+- name: start docker
+  ansible.builtin.service:
+    name: docker
+    state: started
+
+- name: enable docker
+  ansible.builtin.service:
+    name: docker
+    enabled: yes
+
+- name: reload user permissions
+  ansible.builtin.meta: reset_connection

@@ -1,0 +1,62 @@
+---
+# 1. Installation des prérequis système
+- name: Installer les paquets prérequis
+  ansible.builtin.dnf:
+    name:
+      - yum-utils
+      - device-mapper-persistent-data
+      - lvm2
+    state: present
+
+# 2. Ajout du dépôt officiel Docker
+- name: Ajouter le dépôt Docker CE
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/centos/docker-ce.repo
+    dest: /etc/yum.repos.d/docker-ce.repo
+    mode: "0644"
+
+# 3. Installation de Docker
+- name: Installer Docker natif Amazon Linux 2023
+  ansible.builtin.dnf:
+    name:
+      - docker
+    state: present
+    update_cache: yes
+  notify:
+    - start docker
+    - enable docker
+
+# 4. Installation de Docker Compose
+- name: Télécharger Docker Compose
+  ansible.builtin.get_url:
+    url: "https://github.com/docker/compose/releases/download/v{{ docker_compose_version }}/docker-compose-linux-x86_64"
+    dest: /usr/local/bin/docker-compose
+    mode: "0755"
+
+# 5. Ajout de l'utilisateur au groupe docker
+- name: Ajouter {{ docker_user }} au groupe docker
+  ansible.builtin.user:
+    name: "{{ docker_user }}"
+    groups: docker
+    append: yes
+  notify: reload user permissions
+
+- name: Démarrer Docker pour bench security
+  ansible.builtin.service:
+    name: docker
+    state: started
+
+# 6. Docker Bench Security
+- name: Exécuter Docker Bench Security
+  ansible.builtin.command: >-
+    docker run --rm --net host --pid host --userns host --cap-add audit_control
+    -v /etc:/etc:ro -v /lib/systemd:/lib/systemd:ro -v /usr/bin/containerd:/usr/bin/containerd:ro
+    -v /usr/bin/runc:/usr/bin/runc:ro -v /usr/lib/systemd:/usr/lib/systemd:ro
+    -v /var/lib:/var/lib:ro -v /var/run/docker.sock:/var/run/docker.sock:ro
+    --label docker_bench_security docker/docker-bench-security
+  register: bench_result
+  changed_when: false
+
+- name: Afficher rapport Docker Bench Security
+  ansible.builtin.debug:
+    msg: "{{ bench_result.stdout_lines }}"
